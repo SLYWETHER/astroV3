@@ -1,0 +1,165 @@
+import React, { useEffect, useRef } from 'react';
+import * as d3 from 'd3';
+
+// --- CONFIGURATION ---
+const CONFIG = {
+  size: 600, 
+  colors: {
+    background: "#0B0C10",
+    lines: "#C5A059",      
+    text: "#E3E4E6",       
+    accent: "#45A29E"      
+  },
+  font: "serif" 
+};
+
+const SIGN_POSITIONS = {
+  1:  { name: 'Aries',      x: 1, y: 0 },
+  2:  { name: 'Taurus',     x: 2, y: 0 },
+  3:  { name: 'Gemini',     x: 3, y: 0 },
+  4:  { name: 'Cancer',     x: 3, y: 1 },
+  5:  { name: 'Leo',        x: 3, y: 2 },
+  6:  { name: 'Virgo',      x: 3, y: 3 },
+  7:  { name: 'Libra',      x: 2, y: 3 },
+  8:  { name: 'Scorpio',    x: 1, y: 3 },
+  9:  { name: 'Sagittarius',x: 0, y: 3 },
+  10: { name: 'Capricorn',  x: 0, y: 2 },
+  11: { name: 'Aquarius',   x: 0, y: 1 },
+  12: { name: 'Pisces',     x: 0, y: 0 } 
+};
+
+// --- COMPOSANT CHART ---
+const SouthIndianChart = ({ data }) => {
+  const svgRef = useRef(null);
+
+  useEffect(() => {
+    if (!data) return;
+
+    const svg = d3.select(svgRef.current);
+    svg.selectAll("*").remove(); 
+    
+    const { size, colors, font } = CONFIG;
+    const boxSize = size / 4;
+
+    const g = svg.append("g");
+
+    // Filtres (Glow)
+    const defs = svg.append("defs");
+    const filter = defs.append("filter").attr("id", "glow");
+    filter.append("feGaussianBlur")
+      .attr("stdDeviation", "2.5")
+      .attr("result", "coloredBlur");
+    const feMerge = filter.append("feMerge");
+    feMerge.append("feMergeNode").attr("in", "coloredBlur");
+    feMerge.append("feMergeNode").attr("in", "SourceGraphic");
+
+    // Cadre extérieur
+    g.append("rect")
+      .attr("x", 0)
+      .attr("y", 0)
+      .attr("width", size)
+      .attr("height", size)
+      .attr("fill", colors.background)
+      .attr("stroke", colors.lines)
+      .attr("stroke-width", 3);
+
+    // Cases internes
+    Object.values(SIGN_POSITIONS).forEach(sign => {
+      g.append("rect")
+        .attr("x", sign.x * boxSize)
+        .attr("y", sign.y * boxSize)
+        .attr("width", boxSize)
+        .attr("height", boxSize)
+        .attr("fill", "none")
+        .attr("stroke", colors.lines)
+        .attr("stroke-width", 1)
+        .attr("opacity", 0.5);
+        
+      g.append("text")
+        .attr("x", (sign.x * boxSize) + (boxSize / 2))
+        .attr("y", (sign.y * boxSize) + (boxSize / 2))
+        .attr("text-anchor", "middle")
+        .attr("dominant-baseline", "middle")
+        .attr("fill", colors.lines)
+        .attr("opacity", 0.1)
+        .attr("font-family", font)
+        .attr("font-size", "12px")
+        .text(sign.name.toUpperCase());
+    });
+
+    // Animation lignes
+    g.selectAll("rect")
+      .attr("stroke-dasharray", function() { return this.getTotalLength() })
+      .attr("stroke-dashoffset", function() { return this.getTotalLength() })
+      .transition()
+      .duration(2000)
+      .ease(d3.easeCubicOut)
+      .attr("stroke-dashoffset", 0);
+
+    // Planètes
+    const planetsBySign = {};
+    data.forEach(p => {
+      if (!planetsBySign[p.sign_id]) planetsBySign[p.sign_id] = [];
+      planetsBySign[p.sign_id].push(p);
+    });
+
+    Object.keys(planetsBySign).forEach((signId) => {
+      const planets = planetsBySign[signId];
+      const pos = SIGN_POSITIONS[signId];
+      
+      const padding = 15;
+      const spacingY = 20;
+      const baseX = pos.x * boxSize;
+      const baseY = pos.y * boxSize;
+
+      planets.forEach((planet, index) => {
+        const textX = baseX + padding + (index % 2) * 40; 
+        const textY = baseY + padding + 15 + Math.floor(index / 2) * spacingY;
+
+        const planetGroup = g.append("g").attr("opacity", 0); 
+
+        planetGroup.append("text")
+          .attr("x", textX)
+          .attr("y", textY)
+          .attr("font-family", "sans-serif") 
+          .attr("font-size", "14px")
+          .attr("font-weight", planet.name === 'As' ? "bold" : "normal")
+          .attr("fill", planet.name === 'As' ? colors.accent : colors.text)
+          .style("filter", "url(#glow)") 
+          .text(planet.name);
+
+        planetGroup.transition()
+          .delay(1500 + (index * 200) + (signId * 100))
+          .duration(1000)
+          .attr("opacity", 1);
+      });
+    });
+
+  }, [data]);
+
+  return (
+    <div style={{display:'flex', justifyContent:'center', background:'#000', height:'100vh'}}>
+      <svg 
+        ref={svgRef} 
+        width={CONFIG.size} 
+        height={CONFIG.size} 
+        viewBox={`0 0 ${CONFIG.size} ${CONFIG.size}`}
+        style={{ maxWidth: '100%', height: 'auto' }}
+      />
+    </div>
+  );
+};
+
+// --- APP PRINCIPALE ---
+export default function App() {
+  const mockData = [
+    { name: "As", sign_id: 4 },  
+    { name: "Su", sign_id: 10 }, 
+    { name: "Mo", sign_id: 2 }, 
+    { name: "Ve", sign_id: 11 }, 
+    { name: "Ma", sign_id: 4 },  
+    { name: "Sa", sign_id: 12 }, 
+  ];
+
+  return <SouthIndianChart data={mockData} />;
+}
